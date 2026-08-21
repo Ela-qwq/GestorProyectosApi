@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -18,11 +19,11 @@ var port = Environment.GetEnvironmentVariable("PORT");
 if (!string.IsNullOrWhiteSpace(port))
     builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
 
-// ---------------------------------------------------------------------------
 // Configuración
-// ---------------------------------------------------------------------------
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? throw new InvalidOperationException("Falta la cadena de conexión 'DefaultConnection'.");
+
+var connectionString = NormalizeConnectionString(
+    builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? throw new InvalidOperationException("Falta la cadena de conexión 'DefaultConnection'."));
 
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection("Jwt"));
 var jwt = builder.Configuration.GetSection("Jwt").Get<JwtOptions>()
@@ -32,10 +33,9 @@ if (string.IsNullOrWhiteSpace(jwt.Key) || jwt.Key.Length < 32)
 
 var corsOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
 
-// ---------------------------------------------------------------------------
 // Servicios
-// ---------------------------------------------------------------------------
-builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlServer(connectionString));
+
+builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
 
 builder.Services.AddControllers()
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -103,9 +103,8 @@ builder.Services.AddScoped<IAdjuntoService, AdjuntoService>();
 
 var app = builder.Build();
 
-// ---------------------------------------------------------------------------
 // Migraciones + datos semilla al iniciar
-// ---------------------------------------------------------------------------
+
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -120,10 +119,11 @@ using (var scope = app.Services.CreateScope())
     }
 }
 
-// ---------------------------------------------------------------------------
 // Pipeline HTTP
-// ---------------------------------------------------------------------------
 app.UseMiddleware<ExceptionMiddleware>();
+
+app.UseStatusCodePages(async statusCodeContext =>
+    await ExceptionMiddleware.WriteProblemAsync(statusCodeContext.HttpContext, statusCodeContext.HttpContext.Response.StatusCode));
 
 // Swagger disponible también en producción (las URLs van en el README).
 app.UseSwagger();
@@ -152,9 +152,6 @@ app.UseSwaggerUI(c =>
         """;
 });
 
-// No se fuerza HttpsRedirection: en la nube (Render/Azure) el TLS lo termina el
-// proxy del proveedor y la app recibe HTTP internamente, así se evitan bucles de redirección.
-
 app.UseCors("SpaCors");
 app.UseAuthentication();
 app.UseAuthorization();
@@ -163,3 +160,30 @@ app.MapControllers();
 app.MapHealthChecks("/health");
 
 app.Run();
+
+// Render entrega la cadena de conexión de su Postgres administrado como URI
+// (postgres://usuario:pass@host:puerto/db). Npgsql espera formato clave=valor,
+// así que la convertimos automáticamente si detectamos ese formato. Si ya viene
+// en formato clave=valor (uso local u otro proveedor), se deja tal cual.
+static string NormalizeConnectionString(string raw)
+{
+    if (!raw.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) &&
+        !raw.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
+    {
+        return raw;
+    }
+
+    var uri = new Uri(raw);
+    var userInfo = uri.UserInfo.Split(':', 2);
+
+    var csb = new Npgsql.NpgsqlConnectionStringBuilder
+    {
+        Host = uri.Host,
+        Port = uri.Port > 0 ? uri.Port : 5432,
+        Database = uri.AbsolutePath.TrimStart('/'),
+        Username = Uri.UnescapeDataString(userInfo[0]),
+        Password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : "",
+        SslMode = Npgsql.SslMode.Require
+    };
+    return csb.ConnectionString;
+}

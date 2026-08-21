@@ -1,6 +1,6 @@
 # Gestor de Proyectos y Tareas — API (Backend)
 
-API REST construida con **ASP.NET Core 8 + Entity Framework Core (Code First) + SQL Server**, con autenticación **JWT (access + refresh token)**, autorización por **ownership y rol dentro de cada proyecto**, documentación **Swagger** y manejo de errores con **ProblemDetails (RFC 7807)**.
+API REST construida con **ASP.NET Core 8 + Entity Framework Core (Code First) + PostgreSQL**, con autenticación **JWT (access + refresh token)**, autorización por **ownership y rol dentro de cada proyecto**, documentación **Swagger** y manejo de errores con **ProblemDetails (RFC 7807)**.
 
 Este repositorio contiene únicamente el **backend**. El cliente React (SPA) va en un repositorio aparte.
 
@@ -21,7 +21,7 @@ Este repositorio contiene únicamente el **backend**. El cliente React (SPA) va 
 
 - .NET 8 (ASP.NET Core Web API)
 - Entity Framework Core 8 (Code First + migraciones)
-- SQL Server (LocalDB en desarrollo · Azure SQL en producción)
+- PostgreSQL (contenedor local en desarrollo · Render PostgreSQL en producción) vía Npgsql
 - JWT Bearer + refresh tokens almacenados en BD
 - Swashbuckle (Swagger) con botón **Authorize**
 - Arquitectura en capas: **Controllers → Services → Repositories → Data (EF Core)**
@@ -45,20 +45,23 @@ Common/         Excepción de dominio (ApiException)
 
 ### Requisitos
 - .NET SDK 8+
-- SQL Server LocalDB (viene con Visual Studio) o SQL Server Express
+- PostgreSQL local. La forma más simple es con Docker (`docker compose up -d`, usa el `docker-compose.yml` del repo); si no tienes Docker, instala PostgreSQL directamente y crea una base `GestorProyectosDb`.
 - Herramienta EF Core: `dotnet tool install --global dotnet-ef`
 
 ### Pasos
 ```bash
-# 1. Restaurar y compilar
+# 1. Levantar PostgreSQL local (si usas Docker)
+docker compose up -d
+
+# 2. Restaurar y compilar
 dotnet restore
 dotnet build
 
-# 2. (Opcional) Aplicar migraciones manualmente.
+# 3. (Opcional) Aplicar migraciones manualmente.
 #    Nota: la app también aplica migraciones y siembra datos al arrancar.
 dotnet ef database update
 
-# 3. Ejecutar
+# 4. Ejecutar
 dotnet run
 ```
 
@@ -128,7 +131,7 @@ Nunca subir secretos al repo. En producción se configuran así (nombres con dob
 
 | Variable | Ejemplo | Descripción |
 |---|---|---|
-| `ConnectionStrings__DefaultConnection` | `Server=tcp:...;Database=...;User ID=...;Password=...;Encrypt=True;` | Cadena de conexión a la BD productiva |
+| `ConnectionStrings__DefaultConnection` | `Host=...;Port=5432;Database=...;Username=...;Password=...` (o la URI `postgres://...` que da Render, se normaliza sola) | Cadena de conexión a la BD productiva |
 | `Jwt__Key` | (cadena aleatoria ≥ 32 caracteres) | Secreto para firmar los JWT |
 | `Cors__AllowedOrigins__0` | `https://TU-SPA.vercel.app` | Origen del SPA permitido por CORS |
 | `ASPNETCORE_ENVIRONMENT` | `Production` | Entorno |
@@ -137,36 +140,35 @@ Nunca subir secretos al repo. En producción se configuran así (nombres con dob
 
 ---
 
-## ☁️ Despliegue
+## ☁️ Despliegue — todo en Render
 
-**Importante:** Render **no** ofrece SQL Server gestionado (solo PostgreSQL). Como el proyecto usa SQL Server, la **base de datos** se aloja en **Azure SQL (tier gratis)** y la **API** en **Render** (Docker). El código no cambia: solo la cadena de conexión.
+Render sí ofrece **PostgreSQL gestionado**, así que **base de datos y API viven juntas en Render**, sin depender de Azure ni de ningún otro proveedor.
 
-### Parte A — Base de datos: Azure SQL Database (gratis)
+### Parte A — Base de datos: Render PostgreSQL
 
-1. Entra a [portal.azure.com](https://portal.azure.com) (crea cuenta gratuita / Azure for Students).
-2. **Create a resource → SQL Database**.
-3. Crea un **SQL Server** lógico: nombre, ubicación, y un **admin login + password** (guárdalos).
-4. En **Compute + storage**, elige el tier **General Purpose · Serverless** y activa la opción **Free offer** (si está disponible) para no pagar.
-5. En **Networking**: activa **"Allow Azure services..."** y agrega tu IP; para pruebas puedes permitir el rango `0.0.0.0` (menos seguro, solo temporal).
-6. Al terminar, copia la **cadena de conexión ADO.NET** (Database → *Connection strings*) y reemplaza `{your_password}` por tu contraseña. Esa es tu `ConnectionStrings__DefaultConnection`.
+1. En [render.com](https://render.com) → **New → PostgreSQL**.
+2. Ponle un nombre (p. ej. `gestor-proyectos-db`), región y plan **Free**.
+3. **Create Database**. Espera a que quede en estado *Available*.
+4. En la página de la base, copia el **Internal Database URL** (algo como `postgres://usuario:pass@host/db`) — úsalo como `ConnectionStrings__DefaultConnection` del Web Service **si ambos servicios están en la misma región de Render** (más rápido, no sale a internet). Si necesitas conectarte desde fuera de Render (tu máquina, para inspeccionar datos), usa el **External Database URL**.
+5. La app detecta y convierte automáticamente esa URI al formato que necesita Npgsql — no hace falta reformatearla a mano (`Program.cs`, función `NormalizeConnectionString`).
 
-*(Alternativas 100% gratuitas de SQL Server: [Somee.com](https://somee.com) o [MonsterASP.NET](https://monsterasp.net) — pero Azure SQL es la más estable.)*
+> ⚠️ **El plan Free de Render PostgreSQL expira 30 días después de crearse** (Render borra la base). Para una entrega/demo que deba seguir funcionando después de esa ventana, recrea la base (y vuelve a correr las migraciones, son automáticas al arrancar) cerca de la fecha de entrega, o pasa a un plan pago antes de que expire.
 
-### Parte B — API: Render (Docker)
+### Parte B — API: Render Web Service (Docker)
 
 1. Sube este repositorio a GitHub.
-2. Entra a [render.com](https://render.com) → **New → Web Service** → conecta el repo.
+2. En [render.com](https://render.com) → **New → Web Service** → conecta el repo.
 3. Render detecta el `Dockerfile`. Configura:
    - **Environment:** Docker
-   - **Region / Branch:** los que prefieras
+   - **Region:** la misma que la base de datos (para poder usar el Internal Database URL)
    - **Instance Type:** Free
 4. En **Environment → Environment Variables** agrega:
-   - `ConnectionStrings__DefaultConnection` = (la de Azure SQL)
+   - `ConnectionStrings__DefaultConnection` = (el Internal Database URL de la Parte A)
    - `Jwt__Key` = (clave aleatoria ≥ 32 caracteres)
    - `Cors__AllowedOrigins__0` = `https://TU-SPA.vercel.app`
    - `ASPNETCORE_ENVIRONMENT` = `Production`
 5. **Create Web Service**. Render construye la imagen y despliega.
-6. Al arrancar, la app **aplica las migraciones automáticamente** contra Azure SQL y siembra los datos si la BD está vacía.
+6. Al arrancar, la app **aplica las migraciones automáticamente** contra la base de Render y siembra los datos si está vacía.
 7. Verifica: `https://TU-API.onrender.com/health` → `Healthy` y `.../swagger`.
 
 > El plan Free de Render "duerme" tras inactividad; la primera petición tras dormir tarda unos segundos. Es normal.
@@ -178,9 +180,9 @@ Cuando el SPA esté desplegado en Vercel, pon su URL exacta en `Cors__AllowedOri
 ### Migraciones en producción
 
 Se ejecutan solas al iniciar (`DbInitializer.InitializeAsync` → `Database.Migrate()`).
-Si prefieres aplicarlas manualmente desde tu máquina apuntando a Azure SQL:
+Si prefieres aplicarlas manualmente desde tu máquina apuntando a la base de Render, usa el **External Database URL**:
 ```bash
-dotnet ef database update --connection "Server=tcp:...;Database=...;User ID=...;Password=...;Encrypt=True;"
+dotnet ef database update --connection "Host=...;Port=5432;Database=...;Username=...;Password=...;Ssl Mode=Require"
 ```
 
 ---

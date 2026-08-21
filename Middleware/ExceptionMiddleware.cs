@@ -35,15 +35,18 @@ public class ExceptionMiddleware
         }
     }
 
-    private static async Task WriteProblem(HttpContext context, int status, string title, string detail)
+    private static Task WriteProblem(HttpContext context, int status, string title, string detail)
+        => WriteProblemAsync(context, status, title, detail);
+
+    public static async Task WriteProblemAsync(HttpContext context, int status, string? title = null, string? detail = null)
     {
         if (context.Response.HasStarted) return;
 
         var problem = new ProblemDetails
         {
             Status = status,
-            Title = title,
-            Detail = detail,
+            Title = title ?? TituloPara(status),
+            Detail = detail ?? DetalleParaDefecto(status),
             Instance = context.Request.Path,
             Type = $"https://httpstatuses.com/{status}"
         };
@@ -59,7 +62,7 @@ public class ExceptionMiddleware
         await context.Response.WriteAsync(json);
     }
 
-    private static string TituloPara(int status) => status switch
+    public static string TituloPara(int status) => status switch
     {
         400 => "Solicitud inválida",
         401 => "No autenticado",
@@ -67,5 +70,13 @@ public class ExceptionMiddleware
         404 => "No encontrado",
         409 => "Conflicto",
         _ => "Error"
+    };
+
+    private static string DetalleParaDefecto(int status) => status switch
+    {
+        401 => "Se requiere un token de autenticación válido.",
+        403 => "No tienes permisos suficientes para realizar esta acción.",
+        404 => "El recurso solicitado no existe.",
+        _ => "Ocurrió un error al procesar la solicitud."
     };
 }
