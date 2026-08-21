@@ -1,0 +1,14 @@
+## .NET / Visual Studio
+bin/
+obj/
+.vs/
+*.user
+*.suo
+
+## Override local privado opcional (NO subir).
+## Nota: appsettings.Development.json SÍ se versiona: su clave JWT es solo de
+## desarrollo. Los secretos de PRODUCCIÓN van en variables de entorno del proveedor.
+appsettings.Local.json
+
+## Logs
+*.log
