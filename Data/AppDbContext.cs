@@ -119,13 +119,9 @@ public class AppDbContext : DbContext
             e.Ignore(r => r.EstaActivo);
         });
 
-        // Postgres por defecto mapea DateTime a "timestamp with time zone" (exige Kind=Utc).
-        // Se fuerza "timestamp without time zone" para igualar el comportamiento naive de
-        // datetime2 en SQL Server y evitar fallos con fechas que llegan del cliente sin Kind.
-        foreach (var property in b.Model.GetEntityTypes().SelectMany(t => t.GetProperties()))
-        {
-            if (property.ClrType == typeof(DateTime) || property.ClrType == typeof(DateTime?))
-                property.SetColumnType("timestamp without time zone");
-        }
+        // Se deja el mapeo por defecto de Npgsql: DateTime -> "timestamp with time zone".
+        // Todo el código genera fechas con DateTime.UtcNow (Kind=Utc), que es justo lo que
+        // esa columna espera. Las fechas que llegan del cliente (FechaVencimiento) se
+        // normalizan a Kind=Utc explícitamente antes de guardarse (ver TareaService).
     }
 }

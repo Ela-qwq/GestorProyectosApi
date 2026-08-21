@@ -87,7 +87,7 @@ public class TareaService : ITareaService
             Descripcion = dto.Descripcion,
             Estado = dto.Estado,
             Prioridad = dto.Prioridad,
-            FechaVencimiento = dto.FechaVencimiento,
+            FechaVencimiento = AsUtc(dto.FechaVencimiento),
             ProyectoId = proyectoId,
             AsignadoAId = dto.AsignadoAId
         };
@@ -108,7 +108,7 @@ public class TareaService : ITareaService
         tarea.Descripcion = dto.Descripcion;
         tarea.Estado = dto.Estado;
         tarea.Prioridad = dto.Prioridad;
-        tarea.FechaVencimiento = dto.FechaVencimiento;
+        tarea.FechaVencimiento = AsUtc(dto.FechaVencimiento);
         tarea.AsignadoAId = dto.AsignadoAId;
         _tareas.Update(tarea);
         await _tareas.SaveChangesAsync();
@@ -151,6 +151,11 @@ public class TareaService : ITareaService
         if (!esMiembro)
             throw ApiException.BadRequest("El usuario asignado no es miembro del proyecto.");
     }
+
+    // La columna es "timestamp with time zone" (Npgsql exige Kind=Utc). El JSON del cliente
+    // puede llegar deserializado con Kind=Unspecified si no trae offset; se normaliza a Utc.
+    private static DateTime? AsUtc(DateTime? value) =>
+        value.HasValue ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc) : null;
 
     // Expresión de proyección reutilizable; EF Core la traduce a SQL (joins y subconsultas de conteo).
     private static readonly Expression<Func<Tarea, TareaDto>> Projection = t => new TareaDto

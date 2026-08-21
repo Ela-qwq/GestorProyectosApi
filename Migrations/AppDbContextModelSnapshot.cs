@@ -40,7 +40,7 @@ namespace GestorProyectosAPI.Migrations
                         .HasColumnType("character varying(100)");
 
                     b.Property<DateTime>("FechaSubida")
-                        .HasColumnType("timestamp without time zone");
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("NombreArchivo")
                         .IsRequired()
@@ -79,7 +79,7 @@ namespace GestorProyectosAPI.Migrations
                         .HasColumnType("character varying(2000)");
 
                     b.Property<DateTime>("FechaCreacion")
-                        .HasColumnType("timestamp without time zone");
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("TareaId")
                         .HasColumnType("integer");
@@ -133,7 +133,7 @@ namespace GestorProyectosAPI.Migrations
                         .HasColumnType("character varying(1000)");
 
                     b.Property<DateTime>("FechaCreacion")
-                        .HasColumnType("timestamp without time zone");
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Nombre")
                         .IsRequired()
@@ -159,10 +159,10 @@ namespace GestorProyectosAPI.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
                     b.Property<DateTime>("ExpiraEn")
-                        .HasColumnType("timestamp without time zone");
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime>("FechaCreacion")
-                        .HasColumnType("timestamp without time zone");
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<bool>("Revocado")
                         .HasColumnType("boolean");
@@ -205,7 +205,7 @@ namespace GestorProyectosAPI.Migrations
                         .HasColumnType("character varying(20)");
 
                     b.Property<DateTime?>("FechaVencimiento")
-                        .HasColumnType("timestamp without time zone");
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Prioridad")
                         .IsRequired()
@@ -243,7 +243,7 @@ namespace GestorProyectosAPI.Migrations
                         .HasColumnType("character varying(200)");
 
                     b.Property<DateTime>("FechaRegistro")
-                        .HasColumnType("timestamp without time zone");
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Nombre")
                         .IsRequired()
